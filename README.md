@@ -14,7 +14,7 @@ Complete Firestore database design for a WhatsApp-like chat application.
 - Compound queries with composite indexes
 - Denormalization for performance (participantNames stored in chats)
 - Authentication (Email/Password)
-- Security rules (public read for users, private for messages)
+- Security rules (signed-in users only, participants only for messages/chats)
 
 ## How to View
 1. Firebase Console: https://console.firebase.google.com
@@ -22,17 +22,57 @@ Complete Firestore database design for a WhatsApp-like chat application.
 3. Firestore Database → browse collections
 
 ## Screenshots
-See `SCREENSHOTS/` folder
+See `Screenshots/` folder
 
 ## Security Rules
-See `SECURITY_RULES.txt`
+See `firestore.rules` — deployable Firestore rules with `firebase.json`.
+The old `SECURITY_RULE.txt` was removed: it allowed public read of all user
+profiles (`allow read: if true`, no sign-in needed, emails exposed) and its
+message update/delete rules never checked `request.auth != null`. The new
+rules require sign-in everywhere, only let the sender create/edit their own
+messages (text capped at 5000 chars, sender/receiver/timestamp can never be
+rewritten), and only let chat participants read or write a chat.
+
+## Deploy Rules & Indexes
+```bash
+npm install -g firebase-tools
+firebase login
+firebase deploy --only firestore
+```
+`firebase.json` wires up `firestore.rules` and `firestore.indexes.json`
+(the 3 composite indexes: `language + age`, `age + messagesCount`, and
+`isOnline + city` — the last one is the index Query 6 in `QURIES.md` said
+was still needed).
 
 ## Queries Practiced
-See `QUERIES.md`
+See `QURIES.md`
+
+## Tests
+Static validation checks — no Firebase project, network, or API key needed:
+
+```bash
+python3 -m unittest discover -s tests -v
+```
+
+Checks: `DATABASE_SCHEMA.json` parses and has all 3 collections, the rules
+file has no public unauthenticated read and every `allow` checks auth,
+message create validates sender + text length, message update can't rewrite
+ids, the indexes cover the documented queries, `firebase.json` points at
+real files, and every file named in this README exists.
 
 ## Next Steps
 - Week 2: Node.js backend
 - Week 4: Flutter integration
 
 ---
+
 **Status:** Week 1 Complete ✅
+
+## Changelog
+- **2026-11-28** – Security rules hardened + deployable: `SECURITY_RULE.txt`
+  replaced by `firestore.rules` (auth required everywhere, message
+  validation, no id-rewrite on update), `firestore.indexes.json` +
+  `firebase.json` added so rules and indexes deploy with one command,
+  `tests/test_repo.py` added (13 checks), README links fixed
+  (old SECURITY_RULES.txt, QUERIES.md and SCREENSHOTS/ references
+  corrected to the real filenames).
