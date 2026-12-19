@@ -69,10 +69,41 @@ class TestFirestoreRules(unittest.TestCase):
         self.assertIn("senderId != request.resource.data.receiverId",
                       self.rules)
 
+    def test_message_create_cannot_arrive_already_read(self):
+        # isRead is required on create and must start false, so a
+        # sender cannot fake a read receipt.
+        self.assertIn("'timestamp', 'isRead'", self.rules)
+        self.assertIn("request.resource.data.isRead == false", self.rules)
+
     def test_message_update_cannot_rewrite_ids(self):
+        # Sender edits only content fields; receiver only read state.
         self.assertIn(
-            ".hasOnly(['text', 'isRead', 'reaction', 'isEdited', 'editedAt'])",
+            ".hasOnly(['text', 'isEdited', 'editedAt'])",
             self.rules,
+        )
+        self.assertIn(".hasOnly(['isRead', 'reaction'])", self.rules)
+
+    def test_receiver_can_mark_read_but_not_edit_text(self):
+        # Before 2026-12-19 only the sender could update a message,
+        # so the receiver could never set isRead at all.
+        self.assertIn(
+            "request.auth.uid == resource.data.receiverId", self.rules
+        )
+        # isRead may move to true (or stay), never back to unread.
+        self.assertIn("request.resource.data.isRead == true", self.rules)
+        self.assertIn(
+            "request.resource.data.isRead == resource.data.isRead",
+            self.rules,
+        )
+
+    def test_sender_edit_validates_text_like_create(self):
+        # The 1-5000 char check must appear on update too, not only
+        # on create — editing used to bypass the length cap.
+        self.assertEqual(
+            self.rules.count("request.resource.data.text.size() <= 5000"), 2
+        )
+        self.assertEqual(
+            self.rules.count("request.resource.data.text.size() > 0"), 2
         )
 
     def test_chats_require_participant(self):
