@@ -33,6 +33,12 @@ rules require sign-in everywhere, only let the sender create/edit their own
 messages (text capped at 5000 chars, sender/receiver/timestamp can never be
 rewritten), and only let chat participants read or write a chat.
 
+Message updates are split by person: the sender may edit the text (the
+edited text must pass the same 1–5000 char check as a new message), and
+the receiver may mark the message read or react — and nothing else.
+`isRead` must start as `false` on create and can only move to `true`,
+never back to unread, so read receipts cannot be faked by the sender.
+
 ## Deploy Rules & Indexes
 ```bash
 npm install -g firebase-tools
@@ -54,11 +60,13 @@ Static validation checks — no Firebase project, network, or API key needed:
 python3 -m unittest discover -s tests -v
 ```
 
-Checks: `DATABASE_SCHEMA.json` parses and has all 3 collections, the rules
-file has no public unauthenticated read and every `allow` checks auth,
-message create validates sender + text length, message update can't rewrite
-ids, the indexes cover the documented queries, `firebase.json` points at
-real files, and every file named in this README exists.
+Checks (16): `DATABASE_SCHEMA.json` parses and has all 3 collections, the
+rules file has no public unauthenticated read and every `allow` checks
+auth, message create validates sender + text length and cannot arrive
+already read, message update can't rewrite ids, the receiver can mark
+read but not edit text, sender edits re-validate text length, the
+indexes cover the documented queries, `firebase.json` points at real
+files, and every file named in this README exists.
 
 ## Next Steps
 - Week 2: Node.js backend
@@ -69,6 +77,13 @@ real files, and every file named in this README exists.
 **Status:** Week 1 Complete ✅
 
 ## Changelog
+- **2026-12-19** – Read receipts fixed in `firestore.rules`: only the
+  sender could update a message before, so the receiver could never set
+  `isRead`; now the receiver may update only `isRead`/`reaction` (and
+  `isRead` can never go back to unread), sender edits must pass the same
+  1–5000 char text check as create (editing used to bypass the cap), and
+  create requires `isRead: false` so a message cannot arrive already
+  read. Tests 13 → 16.
 - **2026-11-28** – Security rules hardened + deployable: `SECURITY_RULE.txt`
   replaced by `firestore.rules` (auth required everywhere, message
   validation, no id-rewrite on update), `firestore.indexes.json` +

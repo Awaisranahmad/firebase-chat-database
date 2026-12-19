@@ -25,21 +25,42 @@ service cloud.firestore {
             || request.auth.uid == resource.data.receiverId);
       allow create: if request.auth != null
         && request.resource.data.keys()
-             .hasAll(['senderId', 'receiverId', 'text', 'timestamp'])
+             .hasAll(['senderId', 'receiverId', 'text', 'timestamp', 'isRead'])
         && request.auth.uid == request.resource.data.senderId
         && request.resource.data.senderId is string
         && request.resource.data.receiverId is string
         && request.resource.data.senderId != request.resource.data.receiverId
         && request.resource.data.text is string
         && request.resource.data.text.size() > 0
-        && request.resource.data.text.size() <= 5000;
-      // The sender may edit their own message, but only the content
-      // fields — senderId, receiverId and timestamp can never be
-      // rewritten after creation.
+        && request.resource.data.text.size() <= 5000
+        // A new message cannot arrive already marked as read.
+        && request.resource.data.isRead == false;
+      // Two different updates, two different people:
+      // - The sender may edit their own message text, but only the
+      //   content fields, and the edited text must pass the same
+      //   1-5000 char check as on create (editing used to bypass it).
+      //   senderId, receiverId and timestamp can never be rewritten.
+      // - The receiver may mark the message read (and react), but
+      //   nothing else — before this, only the sender could update,
+      //   so read receipts could never be set by the person who
+      //   actually read the message.
       allow update: if request.auth != null
-        && request.auth.uid == resource.data.senderId
-        && request.resource.data.diff(resource.data).affectedKeys()
-             .hasOnly(['text', 'isRead', 'reaction', 'isEdited', 'editedAt']);
+        && (
+          (request.auth.uid == resource.data.senderId
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['text', 'isEdited', 'editedAt'])
+            && request.resource.data.text is string
+            && request.resource.data.text.size() > 0
+            && request.resource.data.text.size() <= 5000)
+          ||
+          (request.auth.uid == resource.data.receiverId
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['isRead', 'reaction'])
+            // isRead may only move to true (or stay as it is when
+            // only the reaction changes) — never back to unread.
+            && (request.resource.data.isRead == true
+                || request.resource.data.isRead == resource.data.isRead))
+        );
       allow delete: if request.auth != null
         && request.auth.uid == resource.data.senderId;
     }
